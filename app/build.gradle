@@ -1,0 +1,17 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'dev.jetta.probe'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'dev.jetta.probe'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+    }
+}
