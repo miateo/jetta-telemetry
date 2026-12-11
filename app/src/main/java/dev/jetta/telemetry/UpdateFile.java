@@ -8,10 +8,10 @@ import android.provider.OpenableColumns;
 import java.io.*;
 
 public final class UpdateFile extends ContentProvider {
-    static final Uri URI = Uri.parse("content://dev.jetta.telemetry.preview.update/verified.apk");
+    static Uri uri(Context c) { return Uri.parse("content://" + c.getPackageName() + ".update/verified.apk"); }
     public boolean onCreate() { return true; }
     private File file(Uri uri) {
-        if (!URI.equals(uri)) throw new IllegalArgumentException("Unknown file");
+        if (!uri(getContext()).equals(uri)) throw new IllegalArgumentException("Unknown file");
         return Updates.apk(getContext());
     }
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {

@@ -12,7 +12,8 @@ public final class Home extends Activity {
     private Trips trips;
     private LinearLayout panel;
     private TextView sessions, status;
-    private Button tripButton, download;
+    private Button tripButton, download, copy;
+    private String diagnosticCode;
     private boolean busy, visible;
     private JSONObject proposal;
     private ConnectivityManager network;
@@ -50,6 +51,10 @@ public final class Home extends Activity {
         panel.setPadding(pad,pad,pad,pad);
         scroll.addView(panel);
         setContentView(scroll);
+        if (BuildConfig.UPDATE_DOCTOR) {
+            label("Check the installed Jetta preview update").setTextSize(24);
+            label("Tests the published build 2 against your installed preview. Android handles installation.");
+        } else {
         label("RPM source unavailable").setTextSize(26);
         label("Trips store start and stop times on this radio. No RPM samples.");
         tripButton = button("Start trip", () -> {
@@ -58,11 +63,18 @@ public final class Home extends Activity {
         });
         sessions = label("");
         refreshTrips();
+        }
         button("Check for update", () -> check(false));
         long available = getSharedPreferences("updates", MODE_PRIVATE).getLong("available",0);
         status = label(available > 0 ? "Previously found build " + available + ". Check online to verify." : "Waiting for internet");
         download = button("Download and review update", () -> check(true));
         download.setEnabled(false);
+        copy = button("Copy diagnostic code", () -> {
+            if (diagnosticCode != null) getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("Update diagnostic",diagnosticCode));
+        });
+        copy.setVisibility(android.view.View.GONE);
+        if (BuildConfig.UPDATE_DOCTOR) return;
         JobScheduler jobs = getSystemService(JobScheduler.class);
         if (jobs.getPendingJob(73) == null)
             jobs.schedule(new JobInfo.Builder(73, new ComponentName(this, UpdateJob.class))
@@ -87,6 +99,8 @@ public final class Home extends Activity {
 
     private void check(boolean retrieve) {
         if (busy) return;
+        diagnosticCode = null;
+        copy.setVisibility(android.view.View.GONE);
         busy = true;
         checkedOnline = true;
         status.setText(retrieve ? "Downloading and verifying…" : "Checking GitHub…");
@@ -108,15 +122,21 @@ public final class Home extends Activity {
                     if (isDestroyed()) return;
                     busy = false;
                     download.setEnabled(proposal != null);
-                    status.setText(retrieve ? "Update could not be downloaded or verified." : "Could not check for updates. Try again when online.");
+                    showFault(e instanceof Fault ? (Fault)e : new Fault(Fault.Kind.INTERNAL));
                 });
             }
         }, "jetta-update").start();
     }
-    private void install() {
-        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.URI,"application/vnd.android.package-archive")
+    void showFault(Fault failure) {
+        diagnosticCode = failure.code;
+        status.setText(failure.display());
+        copy.setVisibility(android.view.View.VISIBLE);
+    }
+
+    void install() {
+        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.uri(this),"application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivity(i); }
-        catch (ActivityNotFoundException | SecurityException e) { status.setText("Android installer unavailable or restricted."); }
+        catch (ActivityNotFoundException | SecurityException e) { showFault(new Fault(Fault.Kind.INSTALL)); }
     }
 }

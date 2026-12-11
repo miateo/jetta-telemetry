@@ -25,6 +25,12 @@ public class HomeTest {
     @Test public void sessionSurvivesLauncherRecreation() {
         ActivityController<Home> c=Robolectric.buildActivity(Home.class).setup();
         View root=c.get().getWindow().getDecorView();
+        if (BuildConfig.UPDATE_DOCTOR) {
+            assertNotNull(find(root,"Check the installed Jetta preview update"));
+            assertNull(find(root,"Start trip"));
+            c.pause().stop().destroy();
+            return;
+        }
         assertNotNull(find(root,"RPM source unavailable"));
         assertNotNull(find(root,"No trips yet"));
         find(root,"Start trip").performClick();

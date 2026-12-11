@@ -1,10 +1,14 @@
 plugins { id 'com.android.application' version '8.7.3' }
 android {
+    def doctor = project.hasProperty('updateDoctor')
+    buildFeatures { buildConfig true }
     namespace 'dev.jetta.telemetry'
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId 'dev.jetta.telemetry.preview'
+        applicationId doctor ? 'dev.jetta.telemetry.updatedoctor' : 'dev.jetta.telemetry.preview'
+        buildConfigField 'boolean', 'UPDATE_DOCTOR', doctor.toString()
+        manifestPlaceholders = [applicationLabel: doctor ? 'Jetta update check' : 'Jetta Telemetry']
         minSdk 28
         targetSdk 35
         versionCode 2

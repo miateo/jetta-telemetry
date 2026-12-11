@@ -8,12 +8,15 @@ final class Policy {
     static final int LIMIT = 32 * 1024 * 1024;
     static void manifest(String pkg, long version, String digest, String file) {
         if (!PACKAGE.equals(pkg) || version <= 0 || !digest.matches("[0-9a-f]{64}") ||
-                !file.equals("jetta-" + version + ".apk")) throw new IllegalArgumentException("Invalid update manifest");
+                !file.equals("jetta-" + version + ".apk")) throw new Fault(Fault.Kind.M_DATA);
     }
     static void archive(String pkg, long version, long proposed, long installed, String digest,
             String actual, Set<String> installedSigners, Set<String> archiveSigners) {
-        if (!PACKAGE.equals(pkg) || installed >= proposed || version != proposed ||
-                !actual.equals(digest) || installedSigners.isEmpty() || !installedSigners.equals(archiveSigners))
-            throw new IllegalArgumentException("Update verification failed");
+        if (!actual.equals(digest)) throw new Fault(Fault.Kind.DIGEST);
+        if (!PACKAGE.equals(pkg)) throw new Fault(Fault.Kind.PACKAGE);
+        if (installed >= proposed || version != proposed) throw new Fault(Fault.Kind.VERSION);
+        if (installedSigners.isEmpty()) throw new Fault(Fault.Kind.INST_CERT);
+        if (archiveSigners.isEmpty()) throw new Fault(Fault.Kind.APK_CERT);
+        if (!installedSigners.equals(archiveSigners)) throw new Fault(Fault.Kind.SIGNER);
     }
 }

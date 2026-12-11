@@ -5,7 +5,7 @@ import java.util.Set;
 
 public final class PolicyCheck {
     static void reject(Runnable r) {
-        try { r.run(); } catch (IllegalArgumentException expected) { return; }
+        try { r.run(); } catch (Fault expected) { return; }
         throw new AssertionError("Accepted invalid update");
     }
     public static void main(String[] args) {
