@@ -1,0 +1,11 @@
+# Android 9 archive signer compatibility
+
+APK_CERT means the download passed the manifest digest, package and version checks and an installed signer was available, but the archive lookup supplied no current signer. Android 9.0.0_r1's PackageManager.getPackageArchiveInfo calls collectCertificates(pkg, false) only when GET_SIGNATURES is present. PackageParser.generatePackageInfo populates SigningInfo only when GET_SIGNING_CERTIFICATES is requested and signing details are known. The archive lookup now requests both flags on API 28. The exact radio framework revision remains unverified.
+
+Only current signing certificates from SigningInfo participate in comparison. The updater never accepts the deprecated signatures array, signer history, empty signer sets, or an unverified archive. All existing digest, package, newer-version and exact-signer-set checks and Android installer confirmation remain in place. Other SDK levels keep the original flags.
+
+The PieSignerTest exercises the Android 9 framework parser on the published v3-signed builds. Its JVM adapters supply ordinary file reads for Android-specific memory mapping and enable the real SigningInfo accessor. Tests cover missing signer metadata with the old flags, successful cryptographic verification with both flags, a modified APK, a different verified signer, and the local download-to-installer-intent path. Run with JDK 17, Android SDK 35 and Gradle 8.9: `gradle -PupdateDoctor :app:testDebugUnitTest`. The simulation does not install an update on hardware.
+
+This branch is source only. Existing APKs in the inherited distribution directories predate this change. A production bootstrap needs a durable app-specific signing key in an authorized signing facility, controlled recovery, and a matching signed upgrade. Verify the new pair through the normal installer on a parked radio after release signing is available.
+
+[AOSP Pie PackageManager](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r1/core/java/android/content/pm/PackageManager.java) · [AOSP Pie PackageParser](https://android.googlesource.com/platform/frameworks/base/+/android-9.0.0_r1/core/java/android/content/pm/PackageParser.java) · [APK signature scheme v3](https://source.android.com/docs/security/features/apksigning/v3)

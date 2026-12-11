@@ -65,11 +65,18 @@ final class Updates {
             for (Signature s : info.signingInfo.getApkContentsSigners()) result.add(s.toCharsString());
         return result;
     }
+    // Android 9's original archive parser checks GET_SIGNATURES before verifying the APK.
+    // Keep reading only SigningInfo.getApkContentsSigners(), including on Pie.
+    @SuppressWarnings("deprecation")
+    static int archiveFlags(int sdk) {
+        int flags = PackageManager.GET_SIGNING_CERTIFICATES;
+        return sdk == android.os.Build.VERSION_CODES.P ? flags | PackageManager.GET_SIGNATURES : flags;
+    }
     static void download(Context c, JSONObject m) throws Exception {
         download(c,m,HTTPS,new Metadata() {
             public PackageInfo installed() throws Exception { return Updates.installed(c); }
             public PackageInfo archive(File file) {
-                return c.getPackageManager().getPackageArchiveInfo(file.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+                return c.getPackageManager().getPackageArchiveInfo(file.getPath(), archiveFlags(android.os.Build.VERSION.SDK_INT));
             }
         });
     }
