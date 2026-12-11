@@ -1,0 +1,14 @@
+name: Android release
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: First of two consecutive positive version codes
+        required: true
+        type: string
+permissions: {}
+jobs:
+  registration:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Select release-signing in the branch dropdown to run the release.'
