@@ -6,9 +6,9 @@ android {
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId doctor ? 'dev.jetta.telemetry.updatedoctor' : 'dev.jetta.telemetry.preview'
+        applicationId doctor ? 'dev.jetta.telemetry.updatephoto' : 'dev.jetta.telemetry.preview'
         buildConfigField 'boolean', 'UPDATE_DOCTOR', doctor.toString()
-        manifestPlaceholders = [applicationLabel: doctor ? 'Jetta update check' : 'Jetta Telemetry']
+        manifestPlaceholders = [applicationLabel: doctor ? 'Jetta photo check' : 'Jetta Telemetry']
         minSdk 28
         targetSdk 35
         versionCode 2
@@ -18,6 +18,7 @@ android {
 
 android.testOptions.unitTests.includeAndroidResources = true
 dependencies {
+    implementation 'com.google.zxing:core:3.5.3'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }

@@ -12,7 +12,7 @@ public final class Home extends Activity {
     private Trips trips;
     private LinearLayout panel;
     private TextView sessions, status;
-    private Button tripButton, download, copy;
+    private Button tripButton, download, copy, phone;
     private String diagnosticCode;
     private boolean busy, visible;
     private JSONObject proposal;
@@ -20,7 +20,7 @@ public final class Home extends Activity {
     private final ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
         @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
             if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
-                runOnUiThread(() -> { if (visible && !busy && !checkedOnline) check(false); });
+                runOnUiThread(() -> { if (visible && !busy && !checkedOnline && !(BuildConfig.UPDATE_DOCTOR && diagnosticCode != null)) check(false); });
         }
         @Override public void onLost(Network n) { runOnUiThread(() -> checkedOnline = false); }
     };
@@ -69,16 +69,29 @@ public final class Home extends Activity {
         status = label(available > 0 ? "Previously found build " + available + ". Check online to verify." : "Waiting for internet");
         download = button("Download and review update", () -> check(true));
         download.setEnabled(false);
+        phone = button("Show on phone", () -> new PhoneReport(this,diagnosticCode).show());
+        phone.setVisibility(android.view.View.GONE);
         copy = button("Copy diagnostic code", () -> {
             if (diagnosticCode != null) getSystemService(ClipboardManager.class)
                     .setPrimaryClip(ClipData.newPlainText("Update diagnostic",diagnosticCode));
         });
         copy.setVisibility(android.view.View.GONE);
+        if (saved != null && saved.getString("reportCode") != null) {
+            setReport(saved.getString("reportCode"));
+            status.setText(saved.getString("reportStatus"));
+        }
         if (BuildConfig.UPDATE_DOCTOR) return;
         JobScheduler jobs = getSystemService(JobScheduler.class);
         if (jobs.getPendingJob(73) == null)
             jobs.schedule(new JobInfo.Builder(73, new ComponentName(this, UpdateJob.class))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(6*60*60*1000L).build());
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (diagnosticCode != null) {
+            state.putString("reportCode",diagnosticCode);
+            state.putString("reportStatus",status.getText().toString());
+        }
     }
     private void refreshTrips() {
         tripButton.setText(trips.active() ? "End trip" : "Start trip");
@@ -100,6 +113,7 @@ public final class Home extends Activity {
     private void check(boolean retrieve) {
         if (busy) return;
         diagnosticCode = null;
+        phone.setVisibility(android.view.View.GONE);
         copy.setVisibility(android.view.View.GONE);
         busy = true;
         checkedOnline = true;
@@ -115,6 +129,7 @@ public final class Home extends Activity {
                     proposal = m;
                     download.setEnabled(m != null);
                     status.setText(m == null ? "Up to date" : "Update available: build " + m.optLong("versionCode"));
+                    setReport(m == null ? "UP_TO_DATE" : (retrieve ? "APK_VERIFIED" : "UPDATE_FOUND"));
                     if (retrieve && m != null && visible) install();
                 });
             } catch (Exception e) {
@@ -128,15 +143,23 @@ public final class Home extends Activity {
         }, "jetta-update").start();
     }
     void showFault(Fault failure) {
-        diagnosticCode = failure.code;
+        setReport(failure.code);
         status.setText(failure.display());
         copy.setVisibility(android.view.View.VISIBLE);
     }
 
+    void setReport(String code) {
+        diagnosticCode = code;
+        phone.setVisibility(android.view.View.VISIBLE);
+    }
     void install() {
         Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.uri(this),"application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try { startActivity(i); }
+        try {
+            startActivity(i);
+            setReport("HANDOFF_OK");
+            status.setText("Update verified and sent to Android's installer.");
+        }
         catch (ActivityNotFoundException | SecurityException e) { showFault(new Fault(Fault.Kind.INSTALL)); }
     }
 }
