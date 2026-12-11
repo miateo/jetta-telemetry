@@ -1,0 +1,122 @@
+package dev.jetta.telemetry;
+
+import android.app.Activity;
+import android.app.job.*;
+import android.content.*;
+import android.net.*;
+import android.os.Bundle;
+import android.widget.*;
+import org.json.JSONObject;
+
+public final class Home extends Activity {
+    private Trips trips;
+    private LinearLayout panel;
+    private TextView sessions, status;
+    private Button tripButton, download;
+    private boolean busy, visible;
+    private JSONObject proposal;
+    private ConnectivityManager network;
+    private final ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities caps) {
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                runOnUiThread(() -> { if (visible && !busy && !checkedOnline) check(false); });
+        }
+        @Override public void onLost(Network n) { runOnUiThread(() -> checkedOnline = false); }
+    };
+    private boolean checkedOnline;
+    private TextView label(String text) {
+        TextView v = new TextView(this);
+        v.setTextSize(18);
+        v.setText(text);
+        panel.addView(v);
+        return v;
+    }
+    private Button button(String text, Runnable action) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setOnClickListener(v -> action.run());
+        panel.addView(b);
+        return b;
+    }
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        trips = new Trips(this);
+        network = getSystemService(ConnectivityManager.class);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFitsSystemWindows(true);
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int pad = Math.round(16 * getResources().getDisplayMetrics().density);
+        panel.setPadding(pad,pad,pad,pad);
+        scroll.addView(panel);
+        setContentView(scroll);
+        label("RPM source unavailable").setTextSize(26);
+        label("Trips store start and stop times on this radio. No RPM samples.");
+        tripButton = button("Start trip", () -> {
+            if (trips.active()) trips.stop(); else trips.start();
+            refreshTrips();
+        });
+        sessions = label("");
+        refreshTrips();
+        button("Check for update", () -> check(false));
+        long available = getSharedPreferences("updates", MODE_PRIVATE).getLong("available",0);
+        status = label(available > 0 ? "Previously found build " + available + ". Check online to verify." : "Waiting for internet");
+        download = button("Download and review update", () -> check(true));
+        download.setEnabled(false);
+        JobScheduler jobs = getSystemService(JobScheduler.class);
+        if (jobs.getPendingJob(73) == null)
+            jobs.schedule(new JobInfo.Builder(73, new ComponentName(this, UpdateJob.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPeriodic(6*60*60*1000L).build());
+    }
+    private void refreshTrips() {
+        tripButton.setText(trips.active() ? "End trip" : "Start trip");
+        sessions.setText("Recent trips\n" + trips.recent());
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+        checkedOnline = false;
+        network.registerDefaultNetworkCallback(callback);
+    }
+    @Override protected void onStop() {
+        visible = false;
+        network.unregisterNetworkCallback(callback);
+        super.onStop();
+    }
+    @Override protected void onDestroy() { trips.close(); super.onDestroy(); }
+
+    private void check(boolean retrieve) {
+        if (busy) return;
+        busy = true;
+        checkedOnline = true;
+        status.setText(retrieve ? "Downloading and verifying…" : "Checking GitHub…");
+        download.setEnabled(false);
+        new Thread(() -> {
+            try {
+                JSONObject m = Updates.check(this);
+                if (retrieve && m != null) Updates.download(this,m);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    busy = false;
+                    proposal = m;
+                    download.setEnabled(m != null);
+                    status.setText(m == null ? "Up to date" : "Update available: build " + m.optLong("versionCode"));
+                    if (retrieve && m != null && visible) install();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    busy = false;
+                    download.setEnabled(proposal != null);
+                    status.setText(retrieve ? "Update could not be downloaded or verified." : "Could not check for updates. Try again when online.");
+                });
+            }
+        }, "jetta-update").start();
+    }
+    private void install() {
+        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.URI,"application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivity(i); }
+        catch (ActivityNotFoundException | SecurityException e) { status.setText("Android installer unavailable or restricted."); }
+    }
+}
