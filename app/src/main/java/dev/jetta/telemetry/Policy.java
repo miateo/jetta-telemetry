@@ -3,8 +3,8 @@ package dev.jetta.telemetry;
 import java.util.Set;
 
 final class Policy {
-    static final String PACKAGE = "dev.jetta.telemetry.preview";
-    static final String ROOT = "https://raw.githubusercontent.com/miateo/jetta-telemetry/telemetry-release/distribution/";
+    static final String PACKAGE = BuildConfig.UPDATE_PACKAGE;
+    static final String ROOT = "https://raw.githubusercontent.com/miateo/jetta-telemetry/" + BuildConfig.UPDATE_BRANCH + "/distribution/";
     static final int LIMIT = 32 * 1024 * 1024;
     static void manifest(String pkg, long version, String digest, String file) {
         if (!PACKAGE.equals(pkg) || version <= 0 || !digest.matches("[0-9a-f]{64}") ||

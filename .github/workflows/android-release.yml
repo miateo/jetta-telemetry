@@ -1,0 +1,118 @@
+name: Android release
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: First of two consecutive positive version codes
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: stable-android-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'miateo/jetta-telemetry' && github.ref == 'refs/heads/release-signing' && github.actor == 'miateo' && github.triggering_actor == 'miateo'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test and build unsigned APKs
+        env:
+          FIRST: ${{ inputs.bootstrap }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" =~ ^[1-9][0-9]{0,8}$ ]]
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          curl -fsSL --retry 2 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          gradle="$RUNNER_TEMP/gradle-8.9/bin/gradle"
+          "$gradle" --no-daemon :app:testDebugUnitTest
+          mkdir unsigned
+          for v in "$FIRST" "$((FIRST+1))"; do
+            "$gradle" --no-daemon "-PproductionVersion=$v" :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "unsigned/jetta-$v.apk"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned
+          path: unsigned/*.apk
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-release
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unsigned
+          path: unsigned
+      - run: sdkmanager 'build-tools;35.0.0'
+      - name: Sign and verify package, version and signer
+        env:
+          FIRST: ${{ inputs.bootstrap }}
+          KEYSTORE_B64: ${{ secrets.JETTA_KEYSTORE_B64 }}
+          KEY_PASS: ${{ secrets.JETTA_KEY_PASSWORD }}
+          EXPECTED: ${{ vars.JETTA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$FIRST" =~ ^[1-9][0-9]{0,8}$ && "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          ks=$(mktemp /dev/shm/jetta.XXXXXXXX)
+          trap 'rm -f "$ks"' EXIT
+          python3 -c 'import base64,os,pathlib,sys;pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(os.environ["KEYSTORE_B64"],validate=True))' "$ks"
+          unset KEYSTORE_B64
+          mkdir signed
+          for v in "$FIRST" "$((FIRST+1))"; do
+            apk="signed/jetta-$v.apk"
+            apksigner sign --ks "$ks" --ks-key-alias jetta --ks-pass env:KEY_PASS --v4-signing-enabled false --out "$apk" "unsigned/jetta-$v.apk"
+            cert=$(apksigner verify --min-sdk-version 28 --print-certs "$apk" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
+            [[ "$cert" == "$EXPECTED" ]]
+            zipalign -c 4 "$apk"
+            aapt dump badging "$apk" > "$RUNNER_TEMP/pkg.txt"
+            grep -Fq "package: name='dev.jetta.telemetry' versionCode='$v'" "$RUNNER_TEMP/pkg.txt"
+          done
+          unset KEY_PASS
+          cp "signed/jetta-$FIRST.apk" "$RUNNER_TEMP/damaged.apk"
+          truncate -s -1 "$RUNNER_TEMP/damaged.apk"
+          if apksigner verify --min-sdk-version 28 "$RUNNER_TEMP/damaged.apk" >/dev/null 2>&1; then exit 1; fi
+          python3 - "$((FIRST+1))" <<'PY'
+          import hashlib,json,pathlib,sys
+          v=int(sys.argv[1]); apk=pathlib.Path(f"signed/jetta-{v}.apk")
+          digest=hashlib.sha256(apk.read_bytes()).hexdigest()
+          apk.with_name("manifest.json").write_text(json.dumps(dict(package="dev.jetta.telemetry",versionCode=v,file=apk.name,sha256=digest),indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed
+          path: signed/
+          retention-days: 7
+  publish:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+          path: signed
+      - name: Publish stable channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST: ${{ inputs.bootstrap }}
+        run: python3 release/publish.py "$FIRST"
