@@ -1,0 +1,11 @@
+# Parked RPM and vehicle voltage candidate
+
+The installed CarInfo app can display both measurements, but no verified read-only interface for ordinary apps was found for this firmware. The production feed in this candidate advertises neither channel. Neither opening a trip nor leaving the screen visible creates readings. The HCN service is never invoked, and Android device battery readings are never used. The related [CarDash report](https://github.com/dylanneve1/cardash/pull/14) concerns another decoder.
+
+A documented adapter can deliver fresh RPM and vehicle volts independently through VehicleFeed. Each supported channel waits for a valid observation and expires the displayed value after five seconds. Zero RPM is valid. The input bounds (0–12000 rpm and 0–24 V) are sanity checks, not battery-health thresholds. Samples are saved locally with their metric, value, receipt time in Unix milliseconds and trip ID. The SQLite upgrade preserves version-1 trips. During an open trip the foreground screen accepts at most one stored value per second per channel and keeps the newest 20000 observations across trips. The recent-trip list reports retained counts and observed voltage ranges. Missing observations stay missing.
+
+Telemetry stops on pause. The adapter does not run a background job, take a wake lock, or fill in time while the radio sleeps. Voltage while awake cannot identify how much current the radio draws after shutdown.
+
+Build the isolated labelling and storage candidate with JDK 17, Gradle 8.9, SDK 35 and build-tools 35.0.0 using `gradle -PtelemetryCandidate :app:testDebugUnitTest :app:assembleDebug`. Its distinct package dev.jetta.telemetry.measurements has private storage and no update-channel checks. The standard production configuration retains its updater and normal Android installer.
+
+Park the car. If desired, install Jetta measurements candidate through the normally permitted installer. Open it and confirm both source-unavailable messages. Start a trip, leave the screen, return, end the trip and confirm zero retained samples. The candidate needs neither an idling engine nor an overnight run. A live comparison with CarInfo requires a verified firmware API and a future adapter.

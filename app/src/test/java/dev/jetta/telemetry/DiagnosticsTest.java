@@ -64,6 +64,7 @@ public class DiagnosticsTest {
                 new OutputStream(){public void write(int b)throws IOException{throw new IOException();}},20));
     }
     @Test public void displayedAndCopied() {
+        org.junit.Assume.assumeFalse("Measurement-only candidate has no updater UI",BuildConfig.TELEMETRY_CANDIDATE);
         Home home=Robolectric.buildActivity(Home.class).create().get();
         View root=home.getWindow().getDecorView();
         for (Fault.Kind k : Fault.Kind.values()) {
@@ -83,6 +84,7 @@ public class DiagnosticsTest {
         return p;
     }
     @Test public void verificationAndHandoff() throws Exception {
+        org.junit.Assume.assumeFalse("Measurement-only candidate has no updater UI",BuildConfig.TELEMETRY_CANDIDATE);
         Home home=Robolectric.buildActivity(Home.class).create().get();
         PackageInfo own=metadata(1), archive=metadata(2);
         // Simulate the metadata returned by Android and feed deterministic transfer bytes.

@@ -41,7 +41,7 @@ public class HomeTest {
         find(root,"End trip").performClick();
         assertNull(find(root,"In progress"));
         assertNotNull(find(root,"Start trip"));
-        assertNotNull(find(root,"Check for update"));
+        assertEquals(!BuildConfig.TELEMETRY_CANDIDATE,find(root,"Check for update")!=null);
         c.pause().stop().destroy();
     }
 }

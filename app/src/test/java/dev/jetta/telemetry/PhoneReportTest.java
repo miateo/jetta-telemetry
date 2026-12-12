@@ -31,6 +31,7 @@ public class PhoneReportTest {
         return null;
     }
     @Test public void touchReportShowsAndEncodesOnlyTheResult() throws Exception {
+        org.junit.Assume.assumeFalse("Measurement-only candidate has no updater UI",BuildConfig.TELEMETRY_CANDIDATE);
         Home home=Robolectric.buildActivity(Home.class).create().get();
         View root=home.getWindow().getDecorView();
         View show=find(root,"Show on phone");

@@ -10,6 +10,7 @@ import org.json.JSONObject;
 
 public final class Home extends Activity {
     private Trips trips;
+    private TelemetryPanel telemetry;
     private LinearLayout panel;
     private TextView sessions, status;
     private Button tripButton, download, copy, phone;
@@ -55,8 +56,10 @@ public final class Home extends Activity {
             label("Check the installed Jetta preview update").setTextSize(24);
             label("Tests the published build 2 against your installed preview. Android handles installation.");
         } else {
-        label("RPM source unavailable").setTextSize(26);
-        label("Trips store start and stop times on this radio. No RPM samples.");
+        TextView rpm=label("");
+        rpm.setTextSize(26);
+        telemetry=new TelemetryPanel(VehicleFeed.UNAVAILABLE,trips,rpm,label(""));
+        label("Samples require a verified vehicle feed and an open trip while this screen is active. Voltage and gaps cannot measure parked current draw.");
         tripButton = button("Start trip", () -> {
             if (trips.active()) trips.stop(); else trips.start();
             refreshTrips();
@@ -64,6 +67,7 @@ public final class Home extends Activity {
         sessions = label("");
         refreshTrips();
         }
+        if (BuildConfig.TELEMETRY_CANDIDATE) return;
         button("Check for update", () -> check(false));
         long available = getSharedPreferences("updates", MODE_PRIVATE).getLong("available",0);
         status = label(available > 0 ? "Previously found build " + available + ". Check online to verify." : "Waiting for internet");
@@ -94,19 +98,29 @@ public final class Home extends Activity {
         }
     }
     private void refreshTrips() {
-        tripButton.setText(trips.active() ? "End trip" : "Start trip");
+        boolean active=trips.active();
+        telemetry.recording(active);
+        tripButton.setText(active ? "End trip" : "Start trip");
         sessions.setText("Recent trips\n" + trips.recent());
     }
     @Override protected void onStart() {
         super.onStart();
         visible = true;
         checkedOnline = false;
-        network.registerDefaultNetworkCallback(callback);
+        if (!BuildConfig.TELEMETRY_CANDIDATE) network.registerDefaultNetworkCallback(callback);
     }
     @Override protected void onStop() {
         visible = false;
-        network.unregisterNetworkCallback(callback);
+        if (!BuildConfig.TELEMETRY_CANDIDATE) network.unregisterNetworkCallback(callback);
         super.onStop();
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (telemetry!=null) telemetry.start();
+    }
+    @Override protected void onPause() {
+        if (telemetry!=null) telemetry.stop();
+        super.onPause();
     }
     @Override protected void onDestroy() { trips.close(); super.onDestroy(); }
 
