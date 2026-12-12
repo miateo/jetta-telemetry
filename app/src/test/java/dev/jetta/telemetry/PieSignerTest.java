@@ -77,6 +77,7 @@ public class PieSignerTest {
         assertEquals(1,installed.getLongVersionCode());
     }
     @Test public void publishedUpdateReachesInstallerHandoff() throws Exception {
+        org.junit.Assume.assumeFalse("Measurement-only candidate has no updater UI",BuildConfig.TELEMETRY_CANDIDATE);
         Home home=org.robolectric.Robolectric.buildActivity(Home.class).create().get();
         byte[] bytes=Files.readAllBytes(fixture("distribution/jetta-2.apk").toPath());
         org.json.JSONObject manifest=new org.json.JSONObject(new String(

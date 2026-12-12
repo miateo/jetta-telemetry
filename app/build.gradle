@@ -2,6 +2,8 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
     def doctor = project.hasProperty('updateDoctor')
     def production = project.hasProperty('productionVersion')
+    def candidate = project.hasProperty('telemetryCandidate')
+    if (candidate && (production || doctor)) throw new GradleException('Select one application')
     if (production && doctor) throw new GradleException('Select one application')
     def targetPackage = production ? 'dev.jetta.telemetry' : 'dev.jetta.telemetry.preview'
     buildFeatures { buildConfig true }
@@ -9,11 +11,12 @@ android {
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId doctor ? 'dev.jetta.telemetry.updatephoto' : targetPackage
+        buildConfigField 'boolean', 'TELEMETRY_CANDIDATE', candidate.toString()
+        applicationId candidate ? 'dev.jetta.telemetry.measurements' : doctor ? 'dev.jetta.telemetry.updatephoto' : targetPackage
         buildConfigField 'String', 'UPDATE_PACKAGE', '"' + targetPackage + '"'
         buildConfigField 'String', 'UPDATE_BRANCH', production ? '"stable-updates"' : '"telemetry-release"'
         buildConfigField 'boolean', 'UPDATE_DOCTOR', doctor.toString()
-        manifestPlaceholders = [targetPackage: targetPackage, applicationLabel: doctor ? 'Jetta photo check' : 'Jetta Telemetry']
+        manifestPlaceholders = [targetPackage: targetPackage, applicationLabel: candidate ? 'Jetta measurements candidate' : doctor ? 'Jetta photo check' : 'Jetta Telemetry']
         minSdk 28
         targetSdk 35
         versionCode production ? Integer.parseInt(project.property('productionVersion')) : 2
