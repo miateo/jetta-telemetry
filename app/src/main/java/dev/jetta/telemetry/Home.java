@@ -64,6 +64,8 @@ public final class Home extends Activity {
         sessions = label("");
         refreshTrips();
         }
+        if (!BuildConfig.UPDATE_DOCTOR)
+            button("CarInfo Diagnostics", () -> startActivity(new Intent(this, CarInfoDiagnostics.class)));
         button("Check for update", () -> check(false));
         long available = getSharedPreferences("updates", MODE_PRIVATE).getLong("available",0);
         status = label(available > 0 ? "Previously found build " + available + ". Check online to verify." : "Waiting for internet");
