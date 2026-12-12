@@ -21,18 +21,45 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Prepare Android SDK and JDK 17
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*" >&2; exit 1; }
+          jdk=${JAVA_HOME_17_X64:?Runner is missing JAVA_HOME_17_X64}
+          [[ -x "$jdk/bin/javac" && -x "$jdk/bin/java" ]] || fail "Incomplete JDK 17 at $jdk"
+          "$jdk/bin/javac" -version | grep -Eq '^javac 17([.]|$)' || fail "Expected JDK 17 at $jdk"
+          sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          [[ -d "$sdk" ]] || fail "Android SDK directory missing at $sdk"
+          export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH"
+          bt="$sdk/build-tools/35.0.0"
+          packages=()
+          if [[ ! -x "$bt/apksigner" || ! -x "$bt/aapt" || ! -x "$bt/zipalign" || ! -x "$bt/aapt2" ]]; then
+            packages+=('build-tools;35.0.0')
+          fi
+          if [[ "$GITHUB_JOB" == build && ! -f "$sdk/platforms/android-35/android.jar" ]]; then
+            packages+=('platforms;android-35')
+          fi
+          if (( ${#packages[@]} )); then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            [[ -x "$manager" ]] || fail "Missing ${packages[*]} and SDK manager at $manager"
+            "$manager" --sdk_root="$sdk" "${packages[@]}" || fail "Could not provision ${packages[*]} in $sdk"
+          fi
+          for tool in apksigner aapt zipalign aapt2; do
+            [[ -x "$bt/$tool" ]] || fail "Missing Android Build Tools 35.0.0 executable: $tool"
+          done
+          [[ "$GITHUB_JOB" != build || -f "$sdk/platforms/android-35/android.jar" ]] || fail "Missing Android API 35 android.jar"
+          printf 'JAVA_HOME=%s\nANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$jdk" "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
+          echo "Using JDK 17 at $jdk and Android Build Tools 35.0.0 at $bt"
       - name: Test and build unsigned APKs
         env:
           FIRST: ${{ inputs.bootstrap }}
         run: |
           set -euo pipefail
           [[ "$FIRST" =~ ^[1-9][0-9]{0,8}$ ]]
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          export PATH="$JAVA_HOME/bin:$PATH"
           curl -fsSL --retry 2 https://services.gradle.org/distributions/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle.zip"
           echo "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab  $RUNNER_TEMP/gradle.zip" | sha256sum -c
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           gradle="$RUNNER_TEMP/gradle-8.9/bin/gradle"
           "$gradle" --no-daemon :app:testDebugUnitTest
           mkdir unsigned
@@ -56,7 +83,36 @@ jobs:
         with:
           name: unsigned
           path: unsigned
-      - run: sdkmanager 'build-tools;35.0.0'
+      - name: Prepare Android SDK and JDK 17
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*" >&2; exit 1; }
+          jdk=${JAVA_HOME_17_X64:?Runner is missing JAVA_HOME_17_X64}
+          [[ -x "$jdk/bin/javac" && -x "$jdk/bin/java" ]] || fail "Incomplete JDK 17 at $jdk"
+          "$jdk/bin/javac" -version | grep -Eq '^javac 17([.]|$)' || fail "Expected JDK 17 at $jdk"
+          sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          [[ -d "$sdk" ]] || fail "Android SDK directory missing at $sdk"
+          export JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH"
+          bt="$sdk/build-tools/35.0.0"
+          packages=()
+          if [[ ! -x "$bt/apksigner" || ! -x "$bt/aapt" || ! -x "$bt/zipalign" || ! -x "$bt/aapt2" ]]; then
+            packages+=('build-tools;35.0.0')
+          fi
+          if [[ "$GITHUB_JOB" == build && ! -f "$sdk/platforms/android-35/android.jar" ]]; then
+            packages+=('platforms;android-35')
+          fi
+          if (( ${#packages[@]} )); then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+            [[ -x "$manager" ]] || fail "Missing ${packages[*]} and SDK manager at $manager"
+            "$manager" --sdk_root="$sdk" "${packages[@]}" || fail "Could not provision ${packages[*]} in $sdk"
+          fi
+          for tool in apksigner aapt zipalign aapt2; do
+            [[ -x "$bt/$tool" ]] || fail "Missing Android Build Tools 35.0.0 executable: $tool"
+          done
+          [[ "$GITHUB_JOB" != build || -f "$sdk/platforms/android-35/android.jar" ]] || fail "Missing Android API 35 android.jar"
+          printf 'JAVA_HOME=%s\nANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$jdk" "$sdk" "$sdk" >> "$GITHUB_ENV"
+          echo "$jdk/bin" >> "$GITHUB_PATH"
+          echo "Using JDK 17 at $jdk and Android Build Tools 35.0.0 at $bt"
       - name: Sign and verify package, version and signer
         env:
           FIRST: ${{ inputs.bootstrap }}
